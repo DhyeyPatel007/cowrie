@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 # ABOUTME: Emulates the GNU cut command for the honeypot shell.
-# ABOUTME: Supports fields (-f), characters (-c/-b), custom delimiters (-d) and -s.
+# ABOUTME: Supports fields (-f), characters (-c/-b), custom delimiters (-d), -s
+# ABOUTME: and --complement.
 
 from __future__ import annotations
 
@@ -39,6 +40,7 @@ class Command_cut(HoneyPotCommand):
                     "bytes=",
                     "characters=",
                     "only-delimited",
+                    "complement",
                 ],
             )
         except getopt.GetoptError as err:
@@ -50,6 +52,7 @@ class Command_cut(HoneyPotCommand):
         delimiter = None
         field_spec = None
         suppress = False
+        complement = False
         by_byte = False
         # GNU cut reads its options in order and stops at the first one it
         # refuses: a second list, or a delimiter longer than one character.
@@ -71,6 +74,8 @@ class Command_cut(HoneyPotCommand):
                 delimiter = val
             elif opt in ("-s", "--only-delimited"):
                 suppress = True
+            elif opt == "--complement":
+                complement = True
             elif opt in ("-b", "-c", "-f", "--bytes", "--characters", "--fields"):
                 if field_spec is not None:
                     usage_error = "only one list may be specified"
@@ -105,6 +110,8 @@ class Command_cut(HoneyPotCommand):
         self.by_byte = by_byte
         try:
             self.field_indices = self._parse_field_spec(field_spec)
+            if complement:
+                self.field_indices = self._complement(self.field_indices)
         except InvalidList as err:
             self.errorWrite(f"cut: {err}\n")
             self.errorWrite("Try 'cut --help' for more information.\n")
@@ -200,6 +207,22 @@ class Command_cut(HoneyPotCommand):
                 merged[-1] = (last_start, end)
         return merged
 
+    @staticmethod
+    def _complement(
+        ranges: list[tuple[int, int | None]],
+    ) -> list[tuple[int, int | None]]:
+        """The ranges --complement selects: everything the LIST does not."""
+        complement: list[tuple[int, int | None]] = []
+        pos = 0
+        for start, end in ranges:
+            if start > pos:
+                complement.append((pos, start))
+            if end is None:
+                return complement
+            pos = max(pos, end)
+        complement.append((pos, None))
+        return complement
+
     def _select_fields(self, fields: list[str]) -> list[str]:
         """Select fields based on the parsed field specification."""
         selected: list[str] = []
@@ -256,6 +279,8 @@ Mandatory arguments to long options are mandatory for short options too.
   -f, --fields=LIST       select only these fields;  also print any line
                             that contains no delimiter character, unless
                             the -s option is specified
+      --complement        complement the set of selected bytes, characters
+                            or fields
   -s, --only-delimited    do not print lines not containing delimiters
       --help     display this help and exit
       --version  output version information and exit
