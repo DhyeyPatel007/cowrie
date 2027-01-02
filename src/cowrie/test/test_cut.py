@@ -278,6 +278,21 @@ class ShellCutCommandTests(unittest.TestCase):
         )
         self.assertEqual(self.tr.value(), b"b\n0\n" + PROMPT)
 
+    def test_cut_complement_fields(self) -> None:
+        """--complement prints the fields the LIST does not name."""
+        self.proto.lineReceived(b"echo 'a:b:c:d' | cut -d: -f2 --complement\n")
+        self.assertEqual(self.tr.value(), b"a:c:d\n" + PROMPT)
+
+    def test_cut_complement_characters(self) -> None:
+        """--complement also inverts a character LIST."""
+        self.proto.lineReceived(b"echo abcdef | cut -c2-4 --complement\n")
+        self.assertEqual(self.tr.value(), b"aef\n" + PROMPT)
+
+    def test_cut_complement_of_everything_is_empty(self) -> None:
+        """Complementing a LIST that covers the whole line prints nothing."""
+        self.proto.lineReceived(b"echo 'a:b' | cut -d: -f1- --complement\n")
+        self.assertEqual(self.tr.value(), b"\n" + PROMPT)
+
     def test_cut_missing_field_spec(self) -> None:
         """cut without -f or -b or -c should produce an error."""
         self.proto.lineReceived(b"echo 'test' | cut -d,\n")
